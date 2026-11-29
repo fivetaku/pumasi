@@ -115,8 +115,102 @@ function redact(s) {
   return String(s).replace(/(bearer\s+)[\w.\-~+/=]+/gi, "$1***").replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, "***");
 }
 
+// ── Connect RPC (api2.cursor.sh GrokBotService) ──
+// 앱 0.79.2(2026-11-05)부터 메시지 전송·수락 상태는 게이트웨이 /api/sendPrompt 가 아니라 이 경로를 쓴다.
+// 게이트웨이는 "502 A Sand box session is not permitted on this endpoint" 로 거부한다(2026-11-06 실측).
+const CONNECT_BASE = "https://api2.cursor.sh/aiserver.v1.GrokBotService/";
+async function connectCall(rpc, body) {
+  const res = await fetch(CONNECT_BASE + rpc, {
+    method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    headers: {
+      "content-type": "application/json",
+      "connect-protocol-version": "1",
+      authorization: `Bearer ${accessToken()}`,
+      "x-cursor-client-type": "sand",
+      "x-cursor-client-version": appVersion(),
+      "x-sand-box-namespace": "prod",
+    },
+    body: JSON.stringify(body),
+  });
+  const text = await res.text();
+  let data = {};
+  try { data = text ? JSON.parse(text) : {}; } catch { data = { raw: text }; }
+  if (!res.ok) throw new BridgeError(`${rpc} 실패: ${res.status} ${redact(data.message || data.code || data.raw || res.statusText).slice(0, 300)}`);
+  return data;
+}
+
+// 최신 앱은 봇 목록도 세션 게이트웨이의 /api/listAgents가 아니라 Connect RPC로 제공한다.
+// 앱 1.x에서 예전 경로가 404가 되어 목록·레인 선택이 전부 막히는 것을 피한다.
+async function listAgentsConnect() {
+  const d = await connectCall("ListGrokBotAgents", {});
+  if (Array.isArray(d)) return d;
+  return d.agents ?? d.grokBotAgents ?? d.items ?? [];
+}
+
+// 최신 앱의 봇 생성 Connect RPC. 구버전 게이트웨이 createAgent와 같은 입력을 유지한다.
+async function createAgentConnect(profile) {
+  return connectCall("CreateGrokBotAgent", {
+    agentId: profile.agentId ?? crypto.randomUUID(),
+    name: profile.name ?? "",
+    title: profile.title ?? "",
+    description: profile.description ?? "",
+    avatarShape: profile.avatarShape ?? "",
+    avatarColor: profile.avatarColor ?? "",
+    origin: profile.origin ?? "user",
+    harness: profile.harness ?? "BOX",
+    createIntent: profile.createIntent ?? "FRESH",
+    createCaller: profile.createCaller ?? "PRODUCT_CREATE",
+    introductionSuppressed: true,
+  });
+}
+
+// sendPrompt → SendGrokBotUserMessage. 반환은 옛 게이트웨이 모양({ messageId }) 으로 맞춘다.
+async function sendPromptConnect({ agentId, prompt, clientNonce }) {
+  const d = await connectCall("SendGrokBotUserMessage", {
+    agentId, messageId: clientNonce, text: prompt, sentAtMs: String(Date.now()),
+    source: "GROK_BOT_CLIENT_SURFACE_DESKTOP", initiator: "GROK_BOT_USER_MESSAGE_INITIATOR_USER", sendSource: "GROK_BOT_SEND_SOURCE_CHAT",
+  });
+  const delivery = String(d.delivery ?? "");
+  if (/REFUSED/.test(delivery) || d.refusal) throw new BridgeError(`SendGrokBotUserMessage 거부: ${redact(JSON.stringify(d.refusal ?? delivery)).slice(0, 200)}`);
+  return { messageId: clientNonce, delivery, dispatched: d.dispatched ?? null };
+}
+
+// promptAcceptanceStatus → GetGrokBotSendStatus. 반환은 옛 모양({ outcome, record:{ status, echoEntryId, rejectionCode } }) 으로 맞춘다.
+async function acceptanceConnect({ agentId, clientNonce }) {
+  const d = await connectCall("GetGrokBotSendStatus", { agentId, messageId: clientNonce });
+  const st = String(d.status ?? "");
+  if (/NOT_FOUND/.test(st)) return { outcome: "not-found" };
+  const status = /ACCEPTED/.test(st) ? "accepted" : /REJECTED/.test(st) ? "rejected" : /PENDING|UNKNOWN_DURABILITY/.test(st) ? "pending" : st;
+  return { outcome: "found", record: { status, echoEntryId: d.echoEntryId ?? null, rejectionCode: d.rejectionCode ?? null, acceptedAtMs: d.acceptedAtMs ?? null } };
+}
+
+async function callGatewayOnly(session, method, body = {}) {
+  const res = await fetch(`${session.url}/api/${method}`, {
+    method: "POST", redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS),
+    headers: { "content-type": "application/json", authorization: `Bearer ${session.token}`, ...session.headers },
+    body: JSON.stringify(body),
+  });
+  const text = await res.text();
+  let data = {};
+  try { data = text ? JSON.parse(text) : {}; } catch { data = { raw: text }; }
+  if (!res.ok) throw new BridgeError(`${method} 실패: ${res.status} ${redact(data.message || data.error || data.raw || res.statusText).slice(0, 300)}`);
+  return data;
+}
+
 // ── 게이트웨이 호출 (잠든 VM이면 깨우고 최대 3분 재시도) ──
 async function call(session, method, body = {}) {
+  if (method === "createAgent") {
+    try {
+      return await createAgentConnect(body);
+    } catch (connectError) {
+      try { return await callGatewayOnly(session, method, body); }
+      catch (gatewayError) { throw new BridgeError(`createAgent 실패: Connect=${connectError.message}; gateway=${gatewayError.message}`); }
+    }
+  }
+  if (method === "sendPrompt") return sendPromptConnect(body);
+  if (method === "promptAcceptanceStatus") return acceptanceConnect(body);
   const deadline = Date.now() + 180000;
   let woke = false;
   for (;;) {
@@ -172,8 +266,18 @@ function asBot(a) {
 }
 
 async function listRaw(s) {
-  const d = await call(s, "listAgents");
-  return Array.isArray(d) ? d : Array.isArray(d.agents) ? d.agents : [];
+  try {
+    const d = await listAgentsConnect();
+    return Array.isArray(d) ? d : [];
+  } catch (connectError) {
+    // 구버전 앱은 Connect RPC가 없으므로 기존 게이트웨이 경로로 호환한다.
+    try {
+      const d = await call(s, "listAgents");
+      return Array.isArray(d) ? d : Array.isArray(d.agents) ? d.agents : [];
+    } catch (gatewayError) {
+      throw new BridgeError(`봇 목록 조회 실패: Connect=${connectError.message}; gateway=${gatewayError.message}`);
+    }
+  }
 }
 
 async function listBots(s) {
@@ -194,9 +298,33 @@ async function resolve(s, ref, { quiet = false } = {}) {
   return hits[0];
 }
 
+function normalizeTranscriptEntry(e) {
+  if (!e || typeof e !== "object") return e;
+  if (e.message || e.kind) return e;
+  if (typeof e.body === "string") {
+    try {
+      const decoded = JSON.parse(Buffer.from(e.body, "base64").toString("utf8"));
+      return { ...decoded, id: decoded.id ?? e.entryId, seq: Number(e.seq ?? decoded.seq ?? 0) };
+    } catch { /* 구형·비텍스트 항목은 원본을 유지한다. */ }
+  }
+  return e;
+}
+
 async function tail(s, bot, limit = 40) {
-  const d = await call(s, "getAgentTranscriptTail", { id: bot.id, limit: Math.min(Math.max(limit, 1), 200) });
-  return Array.isArray(d.entries) ? d.entries : [];
+  const n = Math.min(Math.max(limit, 1), 200);
+  try {
+    const d = await connectCall("ListGrokBotTranscriptEntries", { agentId: bot.id, limit: n });
+    const entries = Array.isArray(d) ? d : d.entries ?? d.transcriptEntries ?? [];
+    return entries.map(normalizeTranscriptEntry);
+  } catch (connectError) {
+    // 구버전 앱은 기존 세션 게이트웨이 경로를 사용한다.
+    try {
+      const d = await call(s, "getAgentTranscriptTail", { id: bot.id, limit: n });
+      return Array.isArray(d.entries) ? d.entries : [];
+    } catch (gatewayError) {
+      throw new BridgeError(`대화 기록 조회 실패: Connect=${connectError.message}; gateway=${gatewayError.message}`);
+    }
+  }
 }
 
 // 봇 실행 상태 (listAgents 레코드 + 비동기 작업·서브에이전트) — 2026-10-13 앱 0.70.2 실측 필드
@@ -382,7 +510,7 @@ async function claimFreeBot(s, ref, { force = false, claim }) {
   return { bot: null, pool, busy };
 }
 
-async function start(s, ref, goal, { fields = {}, force = false, queue = false, queueSec = 3600 } = {}) {
+async function start(s, ref, goal, { fields = {}, force = false, queue = false, queueSec = 3600, dest } = {}) {
   // 같은 지휘 봇에는 한 번에 job 하나만(대화가 하나라 출력이 섞인다). 레인이 여럿이면 빈 레인을 잡는다.
   // queue=true 면 거절하지 않고 레인이 비길 기다린다(품앗이가 같은 라운드에 Grok Bot task를 여럿 낼 때).
   const queueDeadline = Date.now() + queueSec * 1000;
@@ -390,7 +518,7 @@ async function start(s, ref, goal, { fields = {}, force = false, queue = false, 
   for (;;) {
     picked = await claimFreeBot(s, ref, {
       force,
-      claim: (bot) => saveJob({ jobId: newJobId(), bot: bot.name, botId: bot.id, lane: bot.lane, clientNonce: crypto.randomUUID(), state: "sending", createdAt: new Date().toISOString(), goal, fields }),
+      claim: (bot) => saveJob({ jobId: newJobId(), bot: bot.name, botId: bot.id, lane: bot.lane, clientNonce: crypto.randomUUID(), state: "sending", createdAt: new Date().toISOString(), goal, fields, ...(dest ? { dest } : {}) }),
     });
     if (picked.bot) break;
     const why = picked.busy.map((b) => `${b.bot}: ${b.why}`).join(", ");
@@ -737,7 +865,7 @@ async function teamSync(s, file, { apply = false, prune = false } = {}) {
     const { cur, extra } = matchByLaneName(raw, b.name);
     for (const x of extra) {
       actions.push({ kind: "bot", name: b.name, op: prune ? "delete" : "extra", id: x.id, reason: "같은 이름의 여분(중복 생성)" });
-      if (apply && prune) await call(s, "deleteAgent", { id: x.id });
+      if (apply && prune) await connectCall("DeleteGrokBotAgent", { id: x.id });
     }
     if (!cur) {
       actions.push({ kind: "bot", name: b.name, op: "create" });
@@ -758,7 +886,7 @@ async function teamSync(s, file, { apply = false, prune = false } = {}) {
     const { cur, extra } = matchByLaneName(raw, g.name, { group: true });
     for (const x of extra) {
       actions.push({ kind: "group", name: g.name, op: prune ? "delete" : "extra", id: x.id, reason: "같은 이름의 여분" });
-      if (apply && prune) await call(s, "deleteAgent", { id: x.id });
+      if (apply && prune) await connectCall("DeleteGrokBotAgent", { id: x.id });
     }
     if (apply && missing) { actions.push({ kind: "group", name: g.name, op: "skip", reason: `멤버 ${missing}개를 못 찾음` }); continue; }
     if (!cur) {
@@ -778,11 +906,23 @@ async function teamSync(s, file, { apply = false, prune = false } = {}) {
 
   const anyBot = raw.find((a) => !a.isGroup)?.id;
   if ((team.skills ?? []).length && anyBot) {
-    const lib = await call(s, "getAgentWorkflows", { id: anyBot });
-    const list = Array.isArray(lib) ? lib : lib.workflows ?? [];
+    let list = [];
+    let workflowRouteUnavailable = false;
+    try {
+      const lib = await call(s, "getAgentWorkflows", { id: anyBot });
+      list = Array.isArray(lib) ? lib : lib.workflows ?? [];
+    } catch (e) {
+      if (/404|not be routed/.test(e.message)) workflowRouteUnavailable = true;
+      else throw e;
+    }
     for (const rel of team.skills) {
       const md = readFileSync(join(base, rel), "utf8");
       const name = skillName(md) ?? rel;
+      if (workflowRouteUnavailable) {
+        // 최신 앱에서 workflow RPC가 사라진 경우 봇 목록·레인 점검까지 실패시키지 않는다.
+        actions.push({ kind: "skill", name, op: "unknown", reason: "getAgentWorkflows 경로가 현재 앱에서 라우팅되지 않음" });
+        continue;
+      }
       const cur = list.find((w) => w.name === name && w.source === "workflow");
       // 본문 전체 비교(앞부분만 보면 뒷부분 수정을 놓친다 — 2026-10-13 실측 회귀)
       const norm = (t) => String(t ?? "").replace(/^---\s*\n[\s\S]*?\n---\s*\n/, "").replace(/\r/g, "").trim();
@@ -811,9 +951,19 @@ async function teamSync(s, file, { apply = false, prune = false } = {}) {
 async function finish(s, rec, opt = {}) {
   // partial·failed 도 부분 산출물은 가져온다. 성공으로 바꾸는 건 status=ok + 검증 통과일 때뿐이다.
   if (!["remote_completed", "partial", "failed"].includes(rec.state) || opt["no-fetch"]) return rec;
-  const dest = typeof opt.dest === "string" ? opt.dest : undefined;
+  const dest = typeof opt.dest === "string" ? opt.dest : rec.dest;
   try {
-    rec.fetch = bridgeConfig().ssh ? await fetchJob(s, rec.jobId, { dest }) : await fetchViaChat(s, rec.jobId, { dest, botRef: rec.botId });
+    if (!bridgeConfig().ssh) {
+      rec.fetch = await fetchViaChat(s, rec.jobId, { dest, botRef: rec.botId });
+    } else {
+      try {
+        rec.fetch = await fetchJob(s, rec.jobId, { dest });
+      } catch (sshError) {
+        // VM이 재생성되어 SSH 주소가 낡아도 작업 자체를 실패로 만들지 않는다.
+        process.stderr.write(`grokbot: SSH 회수 실패, 채팅 회수로 전환: ${String(sshError.message || sshError).slice(0, 180)}\\n`);
+        rec.fetch = await fetchViaChat(s, rec.jobId, { dest, botRef: rec.botId });
+      }
+    }
   } catch (e) {
     rec.fetch = { ok: false, problems: [String(e.message || e)] };
   }
@@ -908,7 +1058,7 @@ async function main() {
       const goal = pos.join(" ") || (process.stdin.isTTY ? "" : readFileSync(0, "utf8"));
       if (!goal.trim()) throw new BridgeError("목표가 비었다.");
       const fields = Object.fromEntries(["deliverables", "constraints", "context", "deadline", "budget", "approval"].filter((k) => typeof opt[k] === "string").map((k) => [k, opt[k]]));
-      const rec = await start(s, typeof opt.bot === "string" ? opt.bot : "품앗이", goal, { fields, force: Boolean(opt.force), queue: Boolean(opt.queue), queueSec: Number(opt["queue-timeout"]) || 3600 });
+      const rec = await start(s, typeof opt.bot === "string" ? opt.bot : "품앗이", goal, { fields, force: Boolean(opt.force), queue: Boolean(opt.queue), queueSec: Number(opt["queue-timeout"]) || 3600, dest: typeof opt.dest === "string" ? opt.dest : undefined });
       if (!opt.json && !opt.text) process.stderr.write(`grokbot: job ${rec.jobId} 시작 (재접속: grokbot watch ${rec.jobId})\n`);
       return report(await finish(s, await watch(s, rec, { timeoutSec: Number(opt.timeout) || 900 }), opt));
     }
@@ -929,7 +1079,17 @@ async function main() {
       const dest = typeof opt.dest === "string" ? opt.dest : undefined;
       // 대화 회수는 그 job 의 지휘 봇(레인)에게 보낸다 — 기본 "품앗이" 는 레인 1 이라 다른 세션 대화에 섞인다.
       const botRef = existsSync(jobPath(pos[0])) ? loadJob(pos[0]).botId : undefined;
-      const r = opt.chat || !bridgeConfig().ssh ? await fetchViaChat(s, pos[0], { dest, ...(botRef ? { botRef } : {}) }) : await fetchJob(s, pos[0], { dest });
+      let r;
+      if (opt.chat || !bridgeConfig().ssh) {
+        r = await fetchViaChat(s, pos[0], { dest, ...(botRef ? { botRef } : {}) });
+      } else {
+        try {
+          r = await fetchJob(s, pos[0], { dest });
+        } catch (sshError) {
+          process.stderr.write(`grokbot: SSH 회수 실패, 채팅 회수로 전환: ${String(sshError.message || sshError).slice(0, 180)}\\n`);
+          r = await fetchViaChat(s, pos[0], { dest, ...(botRef ? { botRef } : {}) });
+        }
+      }
       if (existsSync(jobPath(pos[0]))) {
         const rec = loadJob(pos[0]);
         if (rec.state === "remote_completed" || rec.state === "fetch_invalid") rec.state = r.ok ? "succeeded" : "fetch_invalid";
@@ -963,7 +1123,8 @@ async function main() {
     }
     case "delete": {
       const bot = await resolve(s, pos[0]);
-      await call(s, "deleteAgent", { id: bot.id });
+      // 게이트웨이 deleteAgent 는 404(pod_not_found)라 Connect RPC 로 지운다(2026-11-29 실측)
+      await connectCall("DeleteGrokBotAgent", { id: bot.id });
       return out({ deleted: bot });
     }
     case "send": {
@@ -977,7 +1138,9 @@ async function main() {
       return out({ interrupted: bot.name });
     }
     case "raw": {
-      return out(await call(s, pos[0], pos[1] ? JSON.parse(pos[1]) : {}));
+      const body = pos[1] ? JSON.parse(pos[1]) : {};
+      // 대문자로 시작하면 Connect RPC(GrokBotService), 아니면 게이트웨이
+      return out(/^[A-Z]/.test(pos[0]) ? await connectCall(pos[0], body) : await call(s, pos[0], body));
     }
     default:
       throw new BridgeError(`모르는 명령: ${cmd}\n\n${HELP}`);
