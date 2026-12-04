@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.26.0 (2026-12-04)
 
 - `results` 텍스트 출력에서 워커 출력이 5만 자를 넘으면 앞부분 미리보기와 `output_id`만 보여 주고, 전체는 새 `output <JOB_DIR> <output_id>` 명령이나 파일 경로로 회수한다(`--json`은 그대로 전체). 출처 개념: ida-pro-mcp의 큰 출력 output_id.
 
