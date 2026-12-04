@@ -231,7 +231,7 @@ ${CLAUDE_PLUGIN_ROOT}/skills/pumasi/scripts/pumasi.sh wait [JOB_DIR]
 ${CLAUDE_PLUGIN_ROOT}/skills/pumasi/scripts/pumasi.sh results [JOB_DIR]
 ```
 
-구조화 리포트와 상태를 먼저 확인할 때는 `results --compact [JOB_DIR]`를 쓸 수 있다. 원문 프롬프트·stdout·stderr를 중복 출력하지 않고 리포트·게이트 결과와 원본 파일 경로를 반환한다. 실패·부분 완료·리포트 누락을 조사할 때는 해당 원본 파일도 읽는다. 기본 출력과 `--json`의 기존 동작은 유지된다.
+구조화 리포트와 상태를 먼저 확인할 때는 `results --compact [JOB_DIR]`를 쓸 수 있다. 원문 프롬프트·stdout·stderr를 중복 출력하지 않고 리포트·게이트 결과와 원본 파일 경로를 반환한다. 실패·부분 완료·리포트 누락을 조사할 때는 해당 원본 파일도 읽는다. 기본 출력과 `--json`의 기존 동작은 유지된다. 단, 기본(텍스트) 출력에서 워커 출력이 5만 자(`PUMASI_OUTPUT_PREVIEW_LIMIT`)를 넘으면 앞 4,000자 미리보기와 `output_id`·전체 파일 경로만 보여 준다 — 전체가 필요하면 `pumasi-job.js output <JOB_DIR> <output_id>`로 회수한다(`--json`은 항상 전체).
 
 **4단계 검증 프로세스:**
 

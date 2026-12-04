@@ -391,7 +391,8 @@ Usage:
   pumasi-job.sh start-round --round N [--note "host decision"] <jobDir>
   pumasi-job.sh status [--json|--text|--checklist] [--verbose] <jobDir>
   pumasi-job.sh wait [--cursor CURSOR] [--interval-ms N] [--timeout-ms N] <jobDir>
-  pumasi-job.sh results [--json] <jobDir>
+  pumasi-job.sh results [--json|--compact] <jobDir>
+  pumasi-job.sh output <jobDir> <output_id>   (full output of a previewed worker)
   pumasi-job.sh gates [--json] <jobDir>
   pumasi-job.sh redelegate --task <name> [--correction "text"] <jobDir>
   pumasi-job.sh autofix <jobDir>
@@ -685,6 +686,26 @@ function cmdWait(options, jobDir) {
   process.stdout.write(`${JSON.stringify({ ...asWaitPayload(finalPayload), cursor: finalCursor }, null, 2)}\n`);
 }
 
+// 큰 워커 출력은 텍스트 결과에서 미리보기 + output_id로 돌려준다(전체는 `output` 명령·파일로 회수).
+// 임계는 PUMASI_OUTPUT_PREVIEW_LIMIT(기본 50000자), 미리보기는 PUMASI_OUTPUT_PREVIEW_CHARS(기본 4000자).
+function previewOutput(output, jobDir, outputId) {
+  if (!output) return output;
+  const limit = Number(process.env.PUMASI_OUTPUT_PREVIEW_LIMIT || 50000);
+  if (!(limit > 0) || output.length <= limit) return output;
+  const head = Number(process.env.PUMASI_OUTPUT_PREVIEW_CHARS || 4000);
+  const fullPath = path.join(jobDir, 'members', outputId, 'output.txt');
+  return `${output.slice(0, head)}\n\n… [미리보기 ${head}/${output.length}자 · output_id: ${outputId}]\n` +
+    `전체 출력: ${fullPath}\n회수: pumasi-job.js output ${jobDir} ${outputId}\n`;
+}
+
+function cmdOutput(_options, jobDir, outputId) {
+  const resolvedJobDir = path.resolve(jobDir);
+  if (!outputId || outputId !== safeFileName(outputId)) exitWithError('output: 올바른 output_id가 필요합니다');
+  const outputPath = path.join(resolvedJobDir, 'members', outputId, 'output.txt');
+  if (!fs.existsSync(outputPath)) exitWithError(`output: 출력 파일 없음 (${outputPath})`);
+  process.stdout.write(fs.readFileSync(outputPath, 'utf8'));
+}
+
 function cmdResults(options, jobDir) {
   const resolvedJobDir = path.resolve(jobDir);
   const jobMeta = readJsonIfExists(path.join(resolvedJobDir, 'job.json'));
@@ -735,7 +756,7 @@ function cmdResults(options, jobDir) {
     process.stdout.write(`🤖 [${m.member}] — ${m.state}${m.exitCode != null ? ` (exit ${m.exitCode})` : ''}\n`);
     process.stdout.write(`${'═'.repeat(60)}\n`);
     if (m.message) process.stdout.write(`⚠️  ${m.message}\n`);
-    process.stdout.write(m.output || '(출력 없음)');
+    process.stdout.write(previewOutput(m.output, resolvedJobDir, m.safeName) || '(출력 없음)');
     if (!m.output && m.stderr) {
       process.stdout.write('\n[stderr]\n');
       process.stdout.write(m.stderr);
@@ -1407,6 +1428,13 @@ function main() {
     const jobDir = resolveJobDir(rest[0]);
     if (!jobDir) exitWithError('results: jobDir 없음');
     cmdResults(options, jobDir);
+    return;
+  }
+  if (command === 'output') {
+    const jobDir = rest[1] ? rest[0] : resolveJobDir(null);
+    const outputId = rest[1] || rest[0];
+    if (!jobDir) exitWithError('output: jobDir 없음');
+    cmdOutput(options, jobDir, outputId);
     return;
   }
   if (command === 'gates') {

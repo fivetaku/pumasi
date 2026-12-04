@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `results` 텍스트 출력에서 워커 출력이 5만 자를 넘으면 앞부분 미리보기와 `output_id`만 보여 주고, 전체는 새 `output <JOB_DIR> <output_id>` 명령이나 파일 경로로 회수한다(`--json`은 그대로 전체). 출처 개념: ida-pro-mcp의 큰 출력 output_id.
+
 ## 1.25.0 (2026-11-23)
 - **Codex에서도 같은 스킬로 동작.** `/pumasi`의 인자 없음 질문을 명령에서 `skills/pumasi/SKILL.md`로 옮기고 명령은 첫 실행 설정 + 스킬 호출만 남겼다(Claude Code 동작 동일). 두 스킬에 "실행 환경" 블록과 `references/codex.md`를 추가해 Codex 질문 도구 순서, 호스트 `codex`(기본 워커 Claude Code)와 Codex 워커 중첩 호출 주의, 이미지 Codex 백엔드의 네이티브 도구 직접 호출을 적었다.
 
