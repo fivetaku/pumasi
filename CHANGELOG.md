@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.26.1 (2026-12-05)
+
+- gajae-code(`gjc`) 워커를 뺐다. 워커 선택지·외주 워커 표·config 예시·README·`references/workers/gjc.md`·회귀 테스트에서 모두 지웠다. 남은 워커는 Codex·Claude·Grok CLI·Cursor·Antigravity·Grok Bot 팀이다.
+
 ## 1.26.0 (2026-12-04)
 
 - `results` 텍스트 출력에서 워커 출력이 5만 자를 넘으면 앞부분 미리보기와 `output_id`만 보여 주고, 전체는 새 `output <JOB_DIR> <output_id>` 명령이나 파일 경로로 회수한다(`--json`은 그대로 전체). 출처 개념: ida-pro-mcp의 큰 출력 output_id.

@@ -175,7 +175,7 @@ Claude가 직접 코딩  Claude가 시그니처+요구사항 작성
   1. **호스트 기본 워커 (권장)** — Claude Code 호스트면 Codex, OMO 등 다른 호스트면 Claude Code. 로컬 레포 코드 작업, 구조화 보고(report.json) 지원
   2. **Grok Bot 팀** — Grok Bot 앱의 클라우드 봇 팀(지휘·리서치·브라우저·코딩·검증·정리)에 job으로 맡긴다. 웹 조사·출처 확인·문서·브라우저 작업용이며 로컬 레포를 직접 고치지 않는다. 처음 고르면 Grok Bot 계정에 품앗이 팀 봇 6개·그룹 1개·스킬 1개를 만든다(삭제 없음)
   3. **Antigravity (agy)** — Google Antigravity CLI(Gemini 계열). 디자인·UI·프론트엔드 화면 작업에 강하다. 로컬 레포를 직접 고친다. report.json 없이 output.txt로 통합
-  4. **다른 CLI (Grok CLI / Cursor / gjc)** — Grok Build CLI, Cursor의 cursor-agent(여러 계열 모델, Claude 계열 포함 — 목록은 `cursor-agent --list-models`), 멀티모델은 gajae-code(gjc). 고른 뒤 어느 CLI인지 한 번 더 묻는다
+  4. **다른 CLI (Grok CLI / Cursor)** — Grok Build CLI, Cursor의 cursor-agent(여러 계열 모델, Claude 계열 포함 — 목록은 `cursor-agent --list-models`). 고른 뒤 어느 CLI인지 한 번 더 묻는다
 
 선택 결과는 Phase 2에서 `.pumasi/pumasi.config.yaml`의 `defaults.command:`에 반영한다. 사용자가 task마다 다른 워커를 명시했을 때만 task별 `command:`를 쓴다. 각 워커의 정확한 command 문자열은 아래 **"외주 워커"** 표의 것을 그대로 쓴다.
 
@@ -384,14 +384,13 @@ Round 3: 최종 통합 (Claude 직접)
 | Codex | `codex exec --dangerously-bypass-approvals-and-sandbox` | `references/workers/codex.md` |
 | Grok CLI | `grok --no-auto-update --no-alt-screen --sandbox workspace --always-approve -p` | `references/workers/grok.md` |
 | Cursor | `cursor-agent -p --force --output-format text` | `references/workers/cursor.md` |
-| gajae-code | `gjc --print` | `references/workers/gjc.md` |
 | Antigravity | `agy --dangerously-skip-permissions -p` | `references/workers/agy.md` |
 | Grok Bot 팀 | `node /abs/path/to/grokbot.mjs run --text --queue --partial-ok --timeout 3000 --dest .pumasi/grokbot/<task>` | `references/workers/grokbot.md` (준비 절차 포함) |
 
 - 모델 이름은 문서에 고정하지 않는다. 핀이 필요하면 각 CLI의 `--list-models`(예: `cursor-agent --list-models`)나 설정·도움말로 현재 이름을 확인해 command에 넣는다.
 - Codex·Claude 워커만 `report.json`(구조화 보고)을 만든다. 나머지는 `output.txt`로 통합한다.
 
-**task별 워커 지정**: 워커 선택지에는 없지만, 사용자가 원하면 task마다 다른 `command:`를 지정해 codex / grok / gjc / agy / grokbot에 나눠 맡길 수 있다.
+**task별 워커 지정**: 워커 선택지에는 없지만, 사용자가 원하면 task마다 다른 `command:`를 지정해 codex / grok / agy / grokbot에 나눠 맡길 수 있다.
 
 > ⚠️ **같은 과제를 여러 워커에게 시키는 "토너먼트"는 품앗이의 기능이 아니다.** 품앗이의 본질은 *분할*이고
 > 토너먼트는 *중복*이라 "단일 파일 작업 = 병렬 이점 없음" 규칙과 충돌한다. 경쟁·채점·승자 채택이 필요하면

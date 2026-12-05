@@ -191,7 +191,7 @@ pumasi.sh clean [JOB_DIR]
 
 - [Claude Code](https://docs.anthropic.com/claude-code) CLI
 - [Codex CLI](https://github.com/openai/codex) — `npm install -g @openai/codex` (기본 워커)
-- 선택 — 태스크별로 바꿔 쓸 수 있는 대체 워커: [Grok CLI](https://docs.x.ai/build/overview) (`curl -fsSL https://x.ai/cli/install.sh | bash`), Cursor CLI `cursor-agent`(Cursor Ultra 구독 시 Composer·Codex·Claude Opus/Fable 선택), Antigravity CLI `agy`(디자인·UI), gajae-code `gjc`(멀티모델). 선택한 CLI가 없으면 다른 워커를 명시적으로 선택합니다. 자동으로 Codex로 바꾸지 않습니다.
+- 선택 — 태스크별로 바꿔 쓸 수 있는 대체 워커: [Grok CLI](https://docs.x.ai/build/overview) (`curl -fsSL https://x.ai/cli/install.sh | bash`), Cursor CLI `cursor-agent`(Cursor Ultra 구독 시 Composer·Codex·Claude Opus/Fable 선택), Antigravity CLI `agy`(디자인·UI). 선택한 CLI가 없으면 다른 워커를 명시적으로 선택합니다. 자동으로 Codex로 바꾸지 않습니다.
 - Node.js 18+
 - 선택한 워커 CLI에 해당 워커의 로그인 또는 API 키 인증이 필요합니다. 호스트 로그인과
   워커 로그인은 별개이며, Claude 워커나 구독 인증 Codex 워커에 OpenAI API 키가 필수인 것은 아닙니다.

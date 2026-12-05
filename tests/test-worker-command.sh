@@ -6,7 +6,7 @@
 # 워커가 config의 command 문자열을 어떻게 해석해 실행하는지 고정한다.
 #
 # 특히 지키려는 계약: **codex 전용 플래그(--output-schema/-o)를 다른 CLI에 주입하지 않는다.**
-# 이게 깨지면 grok/agy/gjc 워커가 "알 수 없는 플래그"로 즉사한다.
+# 이게 깨지면 grok/agy 워커가 "알 수 없는 플래그"로 즉사한다.
 #
 # Usage: bash tests/test-worker-command.sh
 set -u
@@ -23,7 +23,7 @@ ok()  { PASS=$((PASS+1)); printf '  \033[0;32m✓\033[0m %s\n' "$1"; }
 bad() { FAIL=$((FAIL+1)); printf '  \033[0;31m✗\033[0m %s\n     %s\n' "$1" "$2"; }
 
 FAKEBIN="$TMP/bin"; mkdir -p "$FAKEBIN"
-for name in codex grok agy gjc cursor-agent; do
+for name in codex grok agy cursor-agent; do
   cat > "$FAKEBIN/$name" <<EOF
 #!/bin/bash
 : > "\$FAKE_ARGV_FILE"
@@ -90,7 +90,7 @@ else
     && ok "프롬프트가 -p 값으로 전달" || bad "프롬프트 위치" "got: $(last_arg "$F")"
 fi
 
-echo "[agy / gjc — 기존 프로바이더 회귀]"
+echo "[agy — 기존 프로바이더 회귀]"
 F=$(run_cmd agy "agy --dangerously-skip-permissions -p")
 if [ -s "$F" ]; then
   ! has_arg "$F" "--output-schema" && ok "agy에 --output-schema 미주입" \
@@ -98,14 +98,6 @@ if [ -s "$F" ]; then
   case "$(last_arg "$F")" in *PROMPT_BODY*) true;; *) false;; esac && ok "agy 프롬프트 위치" \
     || bad "agy 프롬프트 위치" "got: $(last_arg "$F")"
 else bad "agy 실행" "argv 기록 없음"; fi
-
-F=$(run_cmd gjc "gjc --print")
-if [ -s "$F" ]; then
-  ! has_arg "$F" "--output-schema" && ok "gjc에 --output-schema 미주입" \
-    || bad "gjc 플래그 누출" "--output-schema가 붙었다"
-  case "$(last_arg "$F")" in *PROMPT_BODY*) true;; *) false;; esac && ok "gjc 프롬프트 위치" \
-    || bad "gjc 프롬프트 위치" "got: $(last_arg "$F")"
-else bad "gjc 실행" "argv 기록 없음"; fi
 
 echo "[cursor — 이름에 'codex'가 없는데도 전용 플래그가 새면 안 됨]"
 F=$(run_cmd cursor-agent "cursor-agent -p --force --model composer-2.5 --output-format text")

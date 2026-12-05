@@ -193,7 +193,7 @@ pumasi.sh clean [JOB_DIR]
 
 - [Claude Code](https://docs.anthropic.com/claude-code) CLI
 - [Codex CLI](https://github.com/openai/codex) — `npm install -g @openai/codex` (default worker)
-- Optional alternative/mixable workers — pick per task at run time: [Grok CLI](https://docs.x.ai/build/overview) (`curl -fsSL https://x.ai/cli/install.sh | bash`), Cursor CLI `cursor-agent` (Composer / Codex / Claude Opus·Fable routing on Cursor Ultra), Antigravity CLI `agy` (design·UI), gajae-code `gjc` (multi-model). If the selected CLI is unavailable, choose another explicitly; Pumasi does not silently replace it.
+- Optional alternative/mixable workers — pick per task at run time: [Grok CLI](https://docs.x.ai/build/overview) (`curl -fsSL https://x.ai/cli/install.sh | bash`), Cursor CLI `cursor-agent` (Composer / Codex / Claude Opus·Fable routing on Cursor Ultra), Antigravity CLI `agy` (design·UI). If the selected CLI is unavailable, choose another explicitly; Pumasi does not silently replace it.
 - Node.js 18+
 - Authenticate the selected worker with its supported local login or API-key
   mechanism. A host login is not a worker login; an OpenAI API key is not mandatory

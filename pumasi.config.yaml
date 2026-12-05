@@ -6,7 +6,6 @@ pumasi:
   #                # stdin + JSON schema 결과 정규화는 품앗이 워커가 처리한다.
   # grok         : "grok --no-auto-update --no-alt-screen --sandbox workspace --always-approve -p"
   #                # xAI Grok Build. 샌드박스가 기본 off라 workspace로 조이고, 자동 업데이터를 끈다.
-  # gajae-code   : "gjc --print"                            # 멀티모델 코딩 CLI. 프롬프트가 --print 뒤 positional(MESSAGE)로 전달됨
   # antigravity  : "agy --dangerously-skip-permissions -p"  # Gemini CLI 후계 (디자인/UI)
   # cursor       : "cursor-agent -p --force --output-format text"
   #                # Cursor Ultra 구독. --model로 모델 지정 가능:
