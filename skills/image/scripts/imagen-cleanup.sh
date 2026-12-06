@@ -33,12 +33,19 @@ done
 
 [[ -d "$GEN_DIR" ]] || { echo "gen dir not found: $GEN_DIR (nothing to do)"; exit 0; }
 
+# mtime 조회: GNU stat(Linux·Git Bash·Homebrew gnubin)은 -c, BSD stat(macOS 기본)은 -f
+if stat -c '%Y' / >/dev/null 2>&1; then
+  STAT_MTIME=(stat -c '%Y'); STAT_MTIME_NAME=(stat -c '%Y %n')
+else
+  STAT_MTIME=(stat -f '%m'); STAT_MTIME_NAME=(stat -f '%m %N')
+fi
+
 # mtime 내림차순으로 1-depth 항목(폴더/파일) 나열 (bash 3.2 호환 — mapfile 미사용)
 ALL=()
 while IFS= read -r line; do
   [[ -n "$line" ]] && ALL+=("$line")
 done < <(find "$GEN_DIR" -mindepth 1 -maxdepth 1 ! -name '.DS_Store' -print0 2>/dev/null \
-  | xargs -0 stat -f '%m %N' 2>/dev/null | sort -rn | cut -d' ' -f2-)
+  | xargs -0 "${STAT_MTIME_NAME[@]}" 2>/dev/null | sort -rn | cut -d' ' -f2-)
 
 TOTAL=${#ALL[@]}
 echo "gen dir: $GEN_DIR"
@@ -54,7 +61,7 @@ CANDIDATES=()
 for ((i=KEEP; i<TOTAL; i++)); do
   e="${ALL[$i]}"
   if (( OLDER_DAYS > 0 )); then
-    mt=$(stat -f '%m' "$e" 2>/dev/null || echo "$NOW")
+    mt=$("${STAT_MTIME[@]}" "$e" 2>/dev/null || echo "$NOW")
     age_days=$(( (NOW - mt) / 86400 ))
     (( age_days >= OLDER_DAYS )) || continue
   fi
