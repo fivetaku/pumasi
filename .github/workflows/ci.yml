@@ -21,3 +21,5 @@ jobs:
         run: node --test tests/*.test.cjs
       - name: Worker command contract
         run: bash tests/test-worker-command.sh
+      - name: Image capture (GNU stat)
+        run: bash skills/image/scripts/test-imagen-capture.sh

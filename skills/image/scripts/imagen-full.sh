@@ -151,7 +151,7 @@ fi
 pick_newest() {
   find "$1" -type f \( -name 'exec-*.png' -o -name 'exec-*.jpg' -o -name 'exec-*.webp' \) \
        -newer "$MARKER" 2>/dev/null | while read -r f; do
-    printf '%s\t%s\n' "$(stat -f '%m' "$f" 2>/dev/null || echo 0)" "$f"
+    printf '%s\t%s\n' "$(stat -c '%Y' "$f" 2>/dev/null || stat -f '%m' "$f" 2>/dev/null || echo 0)" "$f"
   done | sort -rn | head -n1 | cut -f2-
 }
 NEWEST=""

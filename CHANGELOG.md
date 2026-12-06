@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.26.2 (2026-12-07)
+
+- 이미지 회수가 Linux·Windows Git Bash(GNU stat)에서 `exit 5`로 끝나던 문제를 고쳤다. `imagen.sh`·`imagen-full.sh`·`imagen-cleanup.sh`가 GNU `stat -c '%Y'`를 먼저 쓰고 BSD `stat -f '%m'`로 넘어간다. CI(ubuntu)에서 `test-imagen-capture.sh`도 돌린다. 제보와 수정안: @shintaekjoo-beep (#7)
+
 ## 1.26.1 (2026-12-05)
 
 - gajae-code(`gjc`) 워커를 뺐다. 워커 선택지·외주 워커 표·config 예시·README·`references/workers/gjc.md`·회귀 테스트에서 모두 지웠다. 남은 워커는 Codex·Claude·Grok CLI·Cursor·Antigravity·Grok Bot 팀이다.
