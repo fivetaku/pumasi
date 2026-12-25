@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.26.3 (2026-12-25)
+
+- 그림을 만들 때 Codex 대화 기록을 디스크에 남기지 않는다. 기록 하나에 그림이 통째로 들어가 장당 6~7MB씩 `~/.codex/sessions`에 쌓였다. `imagen.sh`·`imagen-full.sh`가 `codex exec`에 `--ephemeral`을 붙인다. 그림 파일은 전과 같이 `~/.codex/generated_images`에 남는다.
+- 그림을 스스로 저장하지 않는 codex 0.146 이하에서는 전과 같이 기록을 남긴다(기록에서 그림을 꺼내야 한다). 기록이 필요하면 `PUMASI_IMAGE_KEEP_SESSION=1`.
+
 ## 1.26.2 (2026-12-07)
 
 - 이미지 회수가 Linux·Windows Git Bash(GNU stat)에서 `exit 5`로 끝나던 문제를 고쳤다. `imagen.sh`·`imagen-full.sh`·`imagen-cleanup.sh`가 GNU `stat -c '%Y'`를 먼저 쓰고 BSD `stat -f '%m'`로 넘어간다. CI(ubuntu)에서 `test-imagen-capture.sh`도 돌린다. 제보와 수정안: @shintaekjoo-beep (#7)
