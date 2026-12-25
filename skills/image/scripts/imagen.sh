@@ -299,7 +299,17 @@ echo "[imagen.sh] json: $JSON_OUT  log: $LOG_FILE"
 GEN_DIR="${CODEX_HOME:-$HOME/.codex}/generated_images"
 MARKER=$(mktemp -t imagen-marker.XXXXXX)
 
+# 대화 기록을 디스크에 남기지 않는다 — 기록 하나에 그림이 통째로 들어가 장당 6~7MB씩 쌓이는데 다시 읽을 일이 없다.
+# 그림을 generated_images에 저장하는 codex 0.147 이상에서만 쓴다. 더 옛 codex는 아래 2차 회수가 이 기록에서 그림을 꺼낸다.
+# 남기려면 PUMASI_IMAGE_KEEP_SESSION=1.
+SESSION_ARGS=()
+if [[ "${PUMASI_IMAGE_KEEP_SESSION:-0}" != "1" ]] && codex_run --version 2>/dev/null \
+    | awk 'match($0, /[0-9]+\.[0-9]+/) { split(substr($0, RSTART, RLENGTH), v, "."); ok = v[1] > 0 || v[2] >= 147; exit } END { exit !ok }'; then
+  SESSION_ARGS+=( --ephemeral )
+fi
+
 if ! codex_run exec --json \
+    ${SESSION_ARGS[@]+"${SESSION_ARGS[@]}"} \
     --skip-git-repo-check \
     --dangerously-bypass-approvals-and-sandbox \
     ${REF_ARGS[@]+"${REF_ARGS[@]}"} \
