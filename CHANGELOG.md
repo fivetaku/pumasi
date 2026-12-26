@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.26.3 (2026-12-27)
+
+- **`shasum`이 없는 셸(윈도우 Git Bash의 일반 셸, 일부 리눅스)에서 이미지를 만들어 저장하고도 실패로 끝나던 문제 수정.** `shasum`이 없으면 `sha1sum`을 쓴다. 윈도우에서 한글이 든 Codex 기록을 읽다가 멈출 수 있던 것도 고쳤다.
+- **작업 폴더의 파이썬 파일을 실행하던 문제 수정.** 첫 실행 설정(`setup.sh`)과 이미지 스크립트(`imagen.sh`)가 파이썬을 `-I -X utf8`로 띄워 작업 폴더의 `json.py`·`re.py` 같은 파일을 부르지 않는다.
+- **윈도우에서 ChatGPT 웹 이미지 도구(`webgen.py`)가 시작하자마자 멈추던 문제 수정.** 윈도우에 없는 잠금 모듈(`fcntl`)을 불렀다. 윈도우에서는 `msvcrt`로 잠그고, 입출력은 늘 UTF-8로 읽고 쓴다.
+- **윈도우에서 npm으로 깐 `codex` 같은 워커를 "없음"(`missing_cli`)으로 보던 문제 수정.** npm은 윈도우에 `codex.exe`가 아니라 `codex.cmd`를 깔아 이름만으로는 띄울 수 없었다. 처음 쓸 때 부품(`yaml`)을 까는 `npm`도 같은 까닭으로 실패했다. 이제 `.cmd`가 가리키는 프로그램을 직접 띄우고, 시간이 넘거나 멈추라고 하면 그 자식까지 끈다.
+
 ## 1.26.2 (2026-12-07)
 
 - 이미지 회수가 Linux·Windows Git Bash(GNU stat)에서 `exit 5`로 끝나던 문제를 고쳤다. `imagen.sh`·`imagen-full.sh`·`imagen-cleanup.sh`가 GNU `stat -c '%Y'`를 먼저 쓰고 BSD `stat -f '%m'`로 넘어간다. CI(ubuntu)에서 `test-imagen-capture.sh`도 돌린다. 제보와 수정안: @shintaekjoo-beep (#7)

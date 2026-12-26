@@ -12,6 +12,18 @@ const report = {
   signatures: [], dependencies_used: [], risks: '',
 };
 
+// 윈도우는 확장자 없는 파일을 띄우지 못한다. npm이 까는 모양(이름.cmd → 이름.js)으로 두고 이름으로 부른다
+function fakeCli(dir, name, source) {
+  if (process.platform !== 'win32') {
+    const program = path.join(dir, name);
+    fs.writeFileSync(program, `#!${process.execPath}\n${source}`, { mode: 0o755 });
+    return { command: `"${program}"`, env: {} };
+  }
+  fs.writeFileSync(path.join(dir, `${name}.js`), source);
+  fs.writeFileSync(path.join(dir, `${name}.cmd`), `@node "%~dp0\\${name}.js" %*\r\n`);
+  return { command: name, env: { PATH: `${dir};${process.env.PATH}` } };
+}
+
 function fixture(t, envelope, options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pumasi-claude-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -19,8 +31,7 @@ function fixture(t, envelope, options = {}) {
   const bin = path.join(root, 'bin');
   fs.mkdirSync(member, { recursive: true });
   fs.mkdirSync(bin);
-  const program = path.join(bin, 'claude');
-  fs.writeFileSync(program, `#!${process.execPath}
+  const cli = fakeCli(bin, 'claude', `
 const fs = require('node:fs');
 const input = fs.readFileSync(0, 'utf8');
 fs.writeFileSync(process.env.CAPTURE, JSON.stringify({
@@ -29,7 +40,7 @@ fs.writeFileSync(process.env.CAPTURE, JSON.stringify({
 process.stdout.write(fs.readFileSync(process.env.ENVELOPE_PATH, 'utf8'));
 process.exitCode = Number(process.env.FIXTURE_EXIT || 0);
 if (process.env.FIXTURE_HANG === '1') setInterval(() => {}, 1000);
-`, { mode: 0o755 });
+`);
   fs.writeFileSync(path.join(root, 'job.json'), JSON.stringify({ tasks: [], host: 'omo' }));
   fs.writeFileSync(path.join(root, 'prompt.txt'), 'fixture request\n'.repeat(10000));
   fs.writeFileSync(path.join(member, 'report.json'), JSON.stringify({ ...report, summary: 'stale' }));
@@ -39,11 +50,11 @@ if (process.env.FIXTURE_HANG === '1') setInterval(() => {}, 1000);
   fs.writeFileSync(envelopePath, typeof envelope === 'string' ? envelope : JSON.stringify(envelope));
   const run = spawnSync(process.execPath, [
     worker, '--job-dir', root, '--member', 'task', '--safe-member', 'task',
-    '--command', `"${program}" --model fixture-model --setting-sources ""`, '--cwd', root,
+    '--command', `${cli.command} --model fixture-model --setting-sources ""`, '--cwd', root,
     '--timeout', options.hang ? '1' : '10',
   ], {
     env: {
-      ...process.env, HOME: root, CLAUDECODE: 'parent-context',
+      ...process.env, ...cli.env, HOME: root, CLAUDECODE: 'parent-context',
       CAPTURE: captured, ENVELOPE_PATH: envelopePath,
       FIXTURE_EXIT: String(options.exit || 0),
       FIXTURE_HANG: options.hang ? '1' : '0',
@@ -130,17 +141,16 @@ test(`host stop cancels Claude without publishing a prepared success result (gra
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pumasi-claude-stop-'));
   const member = path.join(root, 'members/task');
   fs.mkdirSync(member, { recursive: true });
-  const program = path.join(root, 'claude');
   const statusPath = path.join(member, 'status.json');
   const readyPath = path.join(root, 'ready');
-  fs.writeFileSync(program, `#!${process.execPath}
+  const cli = fakeCli(root, 'claude', `
 const fs=require('node:fs');
 fs.readFileSync(0,'utf8');
 process.stdout.write(JSON.stringify({type:'result',subtype:'success',is_error:false,structured_output:${JSON.stringify(report)}}));
 if (${graceful}) process.on('SIGTERM',()=>process.exit(0));
 fs.writeFileSync(process.env.READY_PATH,'ready');
 setInterval(()=>{},1000);
-`, { mode: 0o755 });
+`);
   fs.writeFileSync(path.join(root, 'job.json'), JSON.stringify({ host: 'omo', tasks: [] }));
   fs.writeFileSync(path.join(root, 'prompt.txt'), 'fixture work');
   let watcher;
@@ -153,8 +163,8 @@ setInterval(()=>{},1000);
   });
   const child = spawn(process.execPath, [
     worker, '--job-dir', root, '--member', 'task', '--safe-member', 'task',
-    '--command', program, '--cwd', root, '--timeout', '10',
-  ], { env: { ...process.env, HOME: root, READY_PATH: readyPath }, stdio: 'ignore' });
+    '--command', cli.command, '--cwd', root, '--timeout', '10',
+  ], { env: { ...process.env, ...cli.env, HOME: root, READY_PATH: readyPath }, stdio: 'ignore' });
   const completion = once(child, 'close');
   t.after(() => {
     clearTimeout(deadline);

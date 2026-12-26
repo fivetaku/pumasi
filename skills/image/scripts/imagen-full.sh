@@ -31,6 +31,10 @@ CODEX_LOG="${WORK_DIR}/codex-${TS}.log"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 EXTRACT="${SCRIPT_DIR}/extract_image.py"
 
+sha1_of() { # shasum은 윈도우 Git Bash의 일반 셸과 일부 리눅스에 없다 — 있으면 쓰고 없으면 sha1sum
+  if command -v shasum >/dev/null 2>&1; then shasum "$1"; else sha1sum "$1"; fi | awk '{print $1}'
+}
+
 measure_dims() { # echo "W H"
   local f="$1" w="" h=""
   if command -v sips >/dev/null 2>&1; then
@@ -185,7 +189,7 @@ fi
 [[ -f "$PROMPT_OUT" ]] || echo "WARN: prompt artifact not written — refine 복구 어려움" >&2
 
 # 정보 + manifest 채움 (PENDING → 실제값)
-SHA1=$(shasum "$TARGET" | awk '{print $1}')
+SHA1=$(sha1_of "$TARGET")
 FILE_INFO=$(file -b "$TARGET" 2>/dev/null || echo "unknown")
 SIZE=$(wc -c < "$TARGET" | tr -d ' ')
 if [[ -f "$MANIFEST" ]] && command -v jq >/dev/null 2>&1; then

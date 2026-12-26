@@ -15,7 +15,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 WORKER="$PLUGIN_DIR/skills/pumasi/scripts/pumasi-job-worker.js"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 1
 trap 'rm -rf "$TMP"' EXIT
 
 PASS=0; FAIL=0
@@ -24,6 +24,11 @@ bad() { FAIL=$((FAIL+1)); printf '  \033[0;31m✗\033[0m %s\n     %s\n' "$1" "$2
 
 FAKEBIN="$TMP/bin"; mkdir -p "$FAKEBIN"
 for name in codex grok agy cursor-agent; do
+  if command -v cygpath >/dev/null 2>&1; then  # 윈도우는 확장자 없는 파일을 띄우지 못한다. npm이 까는 모양으로 둔다
+    echo "require('fs').writeFileSync(process.env.FAKE_ARGV_FILE, process.argv.slice(2).map((a) => a + '\\n').join('')); console.log('fake-$name-ok');" > "$FAKEBIN/$name.js"
+    printf '@node "%%~dp0\\%s.js" %%*\r\n' "$name" > "$FAKEBIN/$name.cmd"
+    continue
+  fi
   cat > "$FAKEBIN/$name" <<EOF
 #!/bin/bash
 : > "\$FAKE_ARGV_FILE"
@@ -119,14 +124,14 @@ echo "[config YAML 파싱 — grok command가 문법적으로 유효한가]"
 for cfg in "$PLUGIN_DIR/pumasi.config.yaml"; do
   if node -e "
     const fs=require('fs');
-    const s=fs.readFileSync('$cfg','utf8');
+    const s=fs.readFileSync(process.argv[1],'utf8');
     // 주석의 grok 예시가 워커의 splitCommand로 파싱 가능한지만 본다
     const m=s.match(/#\s*grok\s*:\s*\"([^\"]+)\"/);
     if(!m){process.stderr.write('grok 예시 주석 없음');process.exit(1)}
     const toks=m[1].split(/\s+/).filter(Boolean);
     if(toks[0]!=='grok'){process.stderr.write('첫 토큰이 grok이 아님: '+toks[0]);process.exit(1)}
     if(toks[toks.length-1]!=='-p'){process.stderr.write('마지막 토큰이 -p가 아님: '+toks[toks.length-1]);process.exit(1)}
-  " 2>/dev/null; then
+  " "$cfg" 2>/dev/null; then
     ok "config 주석의 grok 예시가 유효 (grok … -p 로 끝남)"
   else
     bad "config grok 예시" "$(basename "$cfg") — 프롬프트가 마지막 positional로 안 간다"

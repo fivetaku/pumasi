@@ -25,7 +25,7 @@ ok()  { echo "  ✅ $1"; PASS=$((PASS+1)); }
 bad() { echo "  ❌ $1"; FAIL=$((FAIL+1)); }
 
 make_sandbox() {
-  SANDBOX=$(mktemp -d -t imagen-test.XXXXXX)
+  SANDBOX=$(mktemp -d -t imagen-test.XXXXXX) || exit 1
   BIN="${SANDBOX}/bin"; mkdir -p "$BIN"
   # Mock codex: --version, features list/enable, and exec that emits a JSONL
   # image_generation_call carrying a 1x1 base64 PNG to stdout (generate mode),

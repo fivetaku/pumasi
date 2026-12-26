@@ -39,6 +39,10 @@ done
 [[ ${#REF_ARGS[@]} -gt 0 ]] && echo "[imagen.sh] 레퍼런스 이미지 ${#REF_ARGS[@]}장 첨부"
 
 # 실제 픽셀 측정 + 요청 비율과 큰 괴리 시 경고 (gpt-image-2는 비율 미보장, 후처리 금지로 보정 불가)
+sha1_of() { # shasum은 윈도우 Git Bash의 일반 셸과 일부 리눅스에 없다 — 있으면 쓰고 없으면 sha1sum
+  if command -v shasum >/dev/null 2>&1; then shasum "$1"; else sha1sum "$1"; fi | awk '{print $1}'
+}
+
 measure_dims() { # echo "W H" (측정 실패 시 빈 출력)
   local f="$1" w="" h=""
   if command -v sips >/dev/null 2>&1; then
@@ -66,7 +70,7 @@ aspect_warn() { # args: W H "ew:eh"
 # 버전이 찍혔지만 2026-11-08 실측부터는 "ChatGPT gpt-image"로 버전 숫자가 빠졌다 — 출처 표시로만 쓴다.
 # 매니페스트가 없으면 (unverified).
 c2pa_model() { # echo "gpt-image 2.0" 또는 "(unverified)"
-  python3 - "$1" <<'PY' 2>/dev/null || echo "(unverified)"
+  python3 -I -X utf8 - "$1" <<'PY' 2>/dev/null || echo "(unverified)"
 import sys
 b=open(sys.argv[1],'rb').read()
 i=b.find(b'softwareAgent')
@@ -175,9 +179,9 @@ if [[ "$BACKEND" == "grok" ]]; then
     echo "[imagen.sh] grok exited non-zero; checking for a generated image" >&2
   fi
 
-  GROK_SOURCE=$(python3 -c 'import re,sys; s=open(sys.argv[1]).read(); m=re.findall(r"(/.+?/images/[0-9]+\.(?:jpg|png))(?=\s|$)",s,re.I); print(m[-1] if m else "")' "$GROK_STDOUT")
+  GROK_SOURCE=$(python3 -I -X utf8 -c 'import re,sys; s=open(sys.argv[1]).read(); m=re.findall(r"(/.+?/images/[0-9]+\.(?:jpg|png))(?=\s|$)",s,re.I); print(m[-1] if m else "")' "$GROK_STDOUT")
   if [[ -z "$GROK_SOURCE" || ! -s "$GROK_SOURCE" ]]; then
-    ENCODED_WORK=$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=""))' "$WORK")
+    ENCODED_WORK=$(python3 -I -X utf8 -c 'import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=""))' "$WORK")
     GROK_SESSION_ROOT="$HOME/.grok/sessions/$ENCODED_WORK"
     GROK_SOURCE=$({ find "$GROK_SESSION_ROOT" -type f -path '*/images/*' \
       \( -name '*.jpg' -o -name '*.png' \) -newer "$MARKER" 2>/dev/null || true; } | while read -r f; do
@@ -211,7 +215,7 @@ if [[ "$BACKEND" == "grok" ]]; then
 
   SIZE=$(wc -c < "$TARGET_PATH" | tr -d ' ')
   FILE_INFO=$(file "$TARGET_PATH")
-  SHA1=$(shasum "$TARGET_PATH" | awk '{print $1}')
+  SHA1=$(sha1_of "$TARGET_PATH")
   MODEL=$(c2pa_model "$TARGET_PATH")
   DIMS=$(measure_dims "$TARGET_PATH")
   DIM_STR="${DIMS// /x}"; [[ -z "$DIM_STR" ]] && DIM_STR="(unmeasured)"
@@ -373,7 +377,7 @@ fi
 # 6) 파일 정보 출력 (실측 해상도 포함 — 감사 가능)
 SIZE=$(wc -c < "$TARGET_PATH" | tr -d ' ')
 FILE_INFO=$(file "$TARGET_PATH")
-SHA1=$(shasum "$TARGET_PATH" | awk '{print $1}')
+SHA1=$(sha1_of "$TARGET_PATH")
 MODEL=$(c2pa_model "$TARGET_PATH")
 DIMS=$(measure_dims "$TARGET_PATH")
 DIM_STR="${DIMS// /x}"; [[ -z "$DIM_STR" ]] && DIM_STR="(unmeasured)"

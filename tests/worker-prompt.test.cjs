@@ -45,18 +45,29 @@ test('task without instruction still sends only the base prompt', () => {
   assert.equal(buildWorkerPrompt({ taskConfig: null, jobCwd: '/w', basePrompt: 'raw' }), 'raw');
 });
 
+// 윈도우는 확장자 없는 파일을 띄우지 못한다. npm이 까는 모양(이름.cmd → 이름.js)으로 두고 이름으로 부른다
+function fakeCli(dir, name, source) {
+  if (process.platform !== 'win32') {
+    const program = path.join(dir, name);
+    fs.writeFileSync(program, `#!${process.execPath}\n${source}`, { mode: 0o755 });
+    return { command: `"${program}"`, env: {} };
+  }
+  fs.writeFileSync(path.join(dir, `${name}.js`), source);
+  fs.writeFileSync(path.join(dir, `${name}.cmd`), `@node "%~dp0\\${name}.js" %*\r\n`);
+  return { command: name, env: { PATH: `${dir};${process.env.PATH}` } };
+}
+
 test('spawned worker passes the gate commands to the CLI', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pumasi-prompt-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, 'members/auth-service'), { recursive: true });
-  const fake = path.join(root, 'fakecli');
+  const cli = fakeCli(root, 'fakecli', "require('fs').writeFileSync(process.env.CAPTURE, process.argv[process.argv.length - 1]);\n");
   const capture = path.join(root, 'captured.txt');
-  fs.writeFileSync(fake, `#!${process.execPath}\nrequire('fs').writeFileSync(process.env.CAPTURE, process.argv[process.argv.length - 1]);\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(root, 'job.json'), JSON.stringify({ cwd: root, tasks: [task] }));
   fs.writeFileSync(path.join(root, 'prompt.txt'), 'fixture context\n');
   const run = spawnSync(process.execPath, [workerPath, '--job-dir', root, '--member', 'auth-service',
-    '--safe-member', 'auth-service', '--command', fake, '--cwd', root],
-  { env: { ...process.env, CAPTURE: capture }, encoding: 'utf8', timeout: 15000 });
+    '--safe-member', 'auth-service', '--command', cli.command, '--cwd', root],
+  { env: { ...process.env, ...cli.env, CAPTURE: capture }, encoding: 'utf8', timeout: 15000 });
   assert.equal(run.status, 0, run.stderr);
   const prompt = fs.readFileSync(capture, 'utf8');
   assert.ok(prompt.includes('npx tsc --noEmit') && prompt.includes('npm test'));

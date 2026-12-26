@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
+const { resolveCommand, killTree } = require('./win-command.js');
 
 const SCRIPT_DIR = __dirname;
 const SKILL_DIR = path.resolve(SCRIPT_DIR, '..');
@@ -26,7 +27,7 @@ const DEFAULT_TIMEOUT_SEC = 3600;
 function killProcess(pid) {
   try {
     if (process.platform === 'win32') {
-      process.kill(pid, 'SIGKILL');
+      killTree(pid);
     } else {
       process.kill(pid, 'SIGTERM');
     }
@@ -95,7 +96,8 @@ function parsePumasiConfig(configPath) {
   } catch {
     try {
       process.stderr.write(`pumasi: installing runtime dependency (yaml) in ${SKILL_DIR}\n`);
-      require('child_process').execFileSync('npm', ['install', '--no-audit', '--no-fund', '--omit=dev', '--silent'], { cwd: SKILL_DIR, stdio: ['ignore', 'ignore', 'inherit'] });
+      const [npm, npmArgs] = resolveCommand('npm', ['install', '--no-audit', '--no-fund', '--omit=dev', '--silent']);
+      require('child_process').execFileSync(npm, npmArgs, { cwd: SKILL_DIR, stdio: ['ignore', 'ignore', 'inherit'] });
       YAML = require(require.resolve('yaml', { paths: [SKILL_DIR] }));
     } catch {
       YAML = null;

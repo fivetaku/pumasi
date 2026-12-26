@@ -7,13 +7,14 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { finished } = require('node:stream/promises');
+const { resolveCommand, killTree } = require('./win-command.js');
 
 const OUTPUT_SCHEMA_PATH = path.join(__dirname, 'codex-output-schema.json');
 
 function killProcess(pid) {
   try {
     if (process.platform === 'win32') {
-      process.kill(pid, 'SIGKILL');
+      killTree(pid);
     } else {
       process.kill(pid, 'SIGTERM');
     }
@@ -275,10 +276,12 @@ function main() {
   try {
     const childEnv = { ...process.env };
     if (isClaude) delete childEnv.CLAUDECODE;
-    child = spawn(program, [...args, ...schemaArgs, ...(isClaude ? [] : [prompt])], {
+    const [file, argv] = resolveCommand(program, [...args, ...schemaArgs, ...(isClaude ? [] : [prompt])], childEnv);
+    child = spawn(file, argv, {
       stdio: [isClaude ? 'pipe' : 'ignore', 'pipe', 'pipe'],
       env: childEnv,
       cwd: cwd,
+      windowsHide: true,
     });
   } catch (error) {
     atomicWriteJson(statusPath, {

@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import argparse
 import base64
-import fcntl
 import hashlib
 import json
 import os
@@ -31,6 +30,12 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # 윈도우
+    fcntl = None
+    import msvcrt
 
 
 def _env(name: str, default: str | None = None) -> str | None:
@@ -211,14 +216,21 @@ class RunLock:
 
     def __init__(self, timeout: int = 600):
         STATE_DIR.mkdir(parents=True, exist_ok=True)
-        self.fh = open(STATE_DIR / "run.lock", "a+")
+        self.fh = open(STATE_DIR / "run.lock", "a+", encoding="utf-8")
         self.timeout = timeout
+
+    def _try_lock(self):
+        if fcntl:
+            fcntl.flock(self.fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        else:
+            self.fh.seek(0)
+            msvcrt.locking(self.fh.fileno(), msvcrt.LK_NBLCK, 1)
 
     def __enter__(self):
         deadline = time.monotonic() + self.timeout
         while True:
             try:
-                fcntl.flock(self.fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                self._try_lock()
                 return self
             except OSError:
                 if time.monotonic() > deadline:
@@ -227,7 +239,11 @@ class RunLock:
 
     def __exit__(self, *a):
         try:
-            fcntl.flock(self.fh, fcntl.LOCK_UN)
+            if fcntl:
+                fcntl.flock(self.fh, fcntl.LOCK_UN)
+            else:
+                self.fh.seek(0)
+                msvcrt.locking(self.fh.fileno(), msvcrt.LK_UNLCK, 1)
         finally:
             self.fh.close()
 
@@ -564,4 +580,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    for _s in (sys.stdin, sys.stdout, sys.stderr):  # 윈도우의 파이프 기본 글자 방식(cp949·cp1252)은 ✓·—·이모지나 한글에서 멈춘다
+        if hasattr(_s, "reconfigure"):
+            _s.reconfigure(encoding="utf-8", errors="replace")
     sys.exit(main())
