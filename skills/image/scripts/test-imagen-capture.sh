@@ -33,13 +33,14 @@ make_sandbox() {
   cat > "${BIN}/codex" <<'FAKE'
 #!/usr/bin/env bash
 case "$1" in
-  --version) echo "codex-fake 0.0.0"; exit 0 ;;
+  --version) echo "codex-cli ${FAKE_CODEX_VERSION:-0.0.0}"; exit 0 ;;
   features)
     case "${2:-}" in list) echo "image_generation true" ;; enable) : ;; esac
     exit 0 ;;
   exec)
     # 위임 작성 계약 검증용 — codex에 전달된 작업 프롬프트(마지막 인자)를 기록
     [ -n "${FAKE_CODEX_PROMPT_LOG:-}" ] && printf '%s' "${@: -1}" > "$FAKE_CODEX_PROMPT_LOG"
+    [ -n "${FAKE_CODEX_ARGS_LOG:-}" ] && printf '%s\n' "${@:1:$#-1}" > "$FAKE_CODEX_ARGS_LOG"
     # 프록시 상속 여부를 기록 — 래퍼가 codex 호출에서만 프록시를 벗기는지 검증용
     [ -n "${FAKE_CODEX_PROXY_LOG:-}" ] && \
       printf 'HTTPS_PROXY=[%s]\n' "${HTTPS_PROXY:-}" > "$FAKE_CODEX_PROXY_LOG"
@@ -343,6 +344,22 @@ mkdir -p "${SANDBOX}/home/.grok/bin"; cp "${BIN}/grok" "${SANDBOX}/home/.grok/bi
 rc=$?
 [ "$rc" = "0" ] && ok "official ~/.grok/bin/grok preferred over PATH impostor" || bad "resolution picked impostor rc=$rc"
 python3 -c 'import shutil,sys;shutil.rmtree(sys.argv[1])' "$SANDBOX"
+
+echo "== Test 17: no session file from codex that saves images itself; older codex keeps the rollout fallback =="
+make_sandbox
+export FAKE_CODEX_MODE=diskonly FAKE_CODEX_ARGS_LOG="${SANDBOX}/args.txt"
+for CASE in "0.177.4 0 yes" "0.147.0 0 yes" "1.2.0 0 yes" "0.146.9 0 no" "0.99.0 0 no" "0.177.4 1 no"; do
+  read -r VERSION KEEP WANT <<< "$CASE"
+  export FAKE_CODEX_VERSION="$VERSION" PUMASI_IMAGE_KEEP_SESSION="$KEEP"
+  for SCRIPT in run_imagen run_imagen_full; do
+    rm -f "$TARGET"; rc=$($SCRIPT)
+    GOT=$(grep -cx -- '--ephemeral' "$FAKE_CODEX_ARGS_LOG" | sed 's/^1$/yes/; s/^0$/no/')
+    [ "$rc" = "0" ] && is_png "$TARGET" && [ "$GOT" = "$WANT" ] \
+      && ok "$SCRIPT codex $VERSION keep=$KEEP: --ephemeral=$GOT, image captured" || bad "$SCRIPT codex $VERSION keep=$KEEP: rc=$rc --ephemeral=$GOT (want $WANT)"
+  done
+done
+unset FAKE_CODEX_MODE FAKE_CODEX_ARGS_LOG FAKE_CODEX_VERSION PUMASI_IMAGE_KEEP_SESSION
+rm -rf "$SANDBOX"
 
 echo ""
 echo "RESULT: PASS=${PASS} FAIL=${FAIL}"
