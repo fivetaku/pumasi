@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.26.4 (2026-12-27)
+
+- 그림을 만들 때 Codex 대화 기록을 디스크에 남기지 않는다. 기록 하나에 그림이 통째로 들어가 장당 6~7MB씩 `~/.codex/sessions`에 쌓였다. `imagen.sh`·`imagen-full.sh`가 `codex exec`에 `--ephemeral`을 붙인다. 그림 파일은 전과 같이 `~/.codex/generated_images`에 남는다.
+- 그림을 스스로 저장하지 않는 codex 0.146 이하에서는 전과 같이 기록을 남긴다(기록에서 그림을 꺼내야 한다). 기록이 필요하면 `PUMASI_IMAGE_KEEP_SESSION=1`.
+
 ## 1.26.3 (2026-12-27)
 
 - **`shasum`이 없는 셸(윈도우 Git Bash의 일반 셸, 일부 리눅스)에서 이미지를 만들어 저장하고도 실패로 끝나던 문제 수정.** `shasum`이 없으면 `sha1sum`을 쓴다. 윈도우에서 한글이 든 Codex 기록을 읽다가 멈출 수 있던 것도 고쳤다.
